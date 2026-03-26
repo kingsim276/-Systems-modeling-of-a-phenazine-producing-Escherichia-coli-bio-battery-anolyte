@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level3/version2/core" level="3" version="2">
+  <model id="Ecoli_Phenazine_BioBattery" name="E. coli phenazine bio-battery (microbial anolyte core)">
+    <listOfCompartments>
+      <compartment id="c" name="Bulk liquid" size="1" constant="true"/>
+    </listOfCompartments>
+
+    <listOfSpecies>
+      <species id="X"    name="Biomass"          compartment="c" initialConcentration="1.0"  hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="S"    name="Substrate"        compartment="c" initialConcentration="50.0" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="Pred" name="Reduced phenazine"compartment="c" initialConcentration="0.0"  hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+      <species id="Pox"  name="Oxidized phenazine"compartment="c" initialConcentration="0.0" hasOnlySubstanceUnits="false" boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+
+    <listOfParameters>
+      <!-- Parameters from the notebook (simulate_batch core) -->
+      <parameter id="qS_max" value="1.2" constant="true"/>
+      <parameter id="K_S"    value="0.5" constant="true"/>
+      <parameter id="Y_XS"   value="0.5" constant="true"/>
+
+      <parameter id="K_inh"  value="10.0" constant="true"/>
+      <parameter id="n_inh"  value="2.0"  constant="true"/>
+
+      <parameter id="alphaP" value="0.03" constant="true"/>
+      <parameter id="betaP"  value="0.0"  constant="true"/>
+
+      <parameter id="k_deg"  value="0.01" constant="true"/>
+      <parameter id="k_elec" value="0.15" constant="true"/>
+
+      <!-- Derived/auxiliary quantities (assignment rules below) -->
+      <parameter id="Ptot"    value="0" constant="false"/>
+      <parameter id="qS"      value="0" constant="false"/>
+      <parameter id="mu_base" value="0" constant="false"/>
+      <parameter id="penalty" value="1" constant="false"/>
+      <parameter id="mu"      value="0" constant="false"/>
+      <parameter id="rP_prod" value="0" constant="false"/>
+      <parameter id="v_elec"  value="0" constant="false"/>
+    </listOfParameters>
+
+    <listOfRules>
+      <!-- Ptot = Pred + Pox -->
+      <assignmentRule variable="Ptot">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><plus/><ci>Pred</ci><ci>Pox</ci></apply>
+        </math>
+      </assignmentRule>
+
+      <!-- qS = qS_max * S / (K_S + S) -->
+      <assignmentRule variable="qS">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply>
+            <divide/>
+            <apply><times/><ci>qS_max</ci><ci>S</ci></apply>
+            <apply><plus/><ci>K_S</ci><ci>S</ci></apply>
+          </apply>
+        </math>
+      </assignmentRule>
+
+      <!-- mu_base = Y_XS * qS -->
+      <assignmentRule variable="mu_base">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><times/><ci>Y_XS</ci><ci>qS</ci></apply>
+        </math>
+      </assignmentRule>
+
+      <!-- penalty = 1 / (1 + (Ptot/K_inh)^n_inh ) -->
+      <assignmentRule variable="penalty">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply>
+            <divide/>
+            <cn type="integer">1</cn>
+            <apply>
+              <plus/>
+              <cn type="integer">1</cn>
+              <apply>
+                <power/>
+                <apply><divide/><ci>Ptot</ci><ci>K_inh</ci></apply>
+                <ci>n_inh</ci>
+              </apply>
+            </apply>
+          </apply>
+        </math>
+      </assignmentRule>
+
+      <!-- mu = mu_base * penalty -->
+      <assignmentRule variable="mu">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><times/><ci>mu_base</ci><ci>penalty</ci></apply>
+        </math>
+      </assignmentRule>
+
+      <!-- rP_prod = (alphaP * mu + betaP) * X -->
+      <assignmentRule variable="rP_prod">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply>
+            <times/>
+            <apply>
+              <plus/>
+              <apply><times/><ci>alphaP</ci><ci>mu</ci></apply>
+              <ci>betaP</ci>
+            </apply>
+            <ci>X</ci>
+          </apply>
+        </math>
+      </assignmentRule>
+
+      <!-- v_elec = k_elec * Pred -->
+      <assignmentRule variable="v_elec">
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+          <apply><times/><ci>k_elec</ci><ci>Pred</ci></apply>
+        </math>
+      </assignmentRule>
+    </listOfRules>
+
+    <listOfReactions>
+      <!-- Biomass growth: ∅ -> X with rate mu*X -->
+      <reaction id="R1_growth" reversible="false" fast="false">
+        <listOfProducts>
+          <speciesReference species="X" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>mu</ci><ci>X</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+
+      <!-- Substrate consumption: S -> ∅ with rate qS*X -->
+      <reaction id="R2_substrate_uptake" reversible="false" fast="false">
+        <listOfReactants>
+          <speciesReference species="S" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>qS</ci><ci>X</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+
+      <!-- Phenazine production: ∅ -> Pred with rate rP_prod -->
+      <reaction id="R3_phenazine_production" reversible="false" fast="false">
+        <listOfProducts>
+          <speciesReference species="Pred" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <ci>rP_prod</ci>
+          </math>
+        </kineticLaw>
+      </reaction>
+
+      <!-- Electrochemical oxidation: Pred -> Pox with rate v_elec -->
+      <reaction id="R4_electrochemical_oxidation" reversible="false" fast="false">
+        <listOfReactants>
+          <speciesReference species="Pred" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="Pox" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <ci>v_elec</ci>
+          </math>
+        </kineticLaw>
+      </reaction>
+
+      <!-- Degradation of reduced mediator: Pred -> ∅ with rate k_deg*Pred -->
+      <reaction id="R5_pred_degradation" reversible="false" fast="false">
+        <listOfReactants>
+          <speciesReference species="Pred" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>k_deg</ci><ci>Pred</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+
+      <!-- Degradation of oxidized mediator: Pox -> ∅ with rate k_deg*Pox -->
+      <reaction id="R6_pox_degradation" reversible="false" fast="false">
+        <listOfReactants>
+          <speciesReference species="Pox" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><times/><ci>k_deg</ci><ci>Pox</ci></apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>
